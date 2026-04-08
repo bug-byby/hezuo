@@ -1,0 +1,25 @@
+{
+    "status": "001",    // 返回状态
+    "message": "成功",   // 返回信息
+    "data":   // 返回结果（有污渍才返回，否则返回null）
+      {
+        "imagePath": "/Users/xiechong/Desktop/WechatIMG147.jpeg",   // 原图片地址
+        "markImagePath": "/Users/xiechong/Desktop/WechatIMG147.jpeg",    // 标记过的图片地址
+        "wuzi": [   // 污渍的位置和相似度，以数组形式返回
+          {
+            "position": [2, 154, 171, 430],  // 舞姿位置
+            "similarity": "0.3456"  // 舞姿相似度
+          },
+          {
+            "position": [2, 154, 171, 430],
+            "similarity": "0.8456"
+          }
+        ]
+      }
+  }
+
+  {
+    "status": "002",
+    "message": "no wuzi",
+    "data": null
+  }
