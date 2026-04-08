@@ -1,0 +1,10 @@
+# 忽略权重文件夹
+wuzi_detect/yolo/weight/
+# 忽略所有模型文件
+*.pt
+*.pth
+# 通用忽略项
+__pycache__/
+*.pyc
+venv/
+data/wuzi_detect/nul
