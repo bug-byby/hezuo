@@ -1,24 +1,19 @@
 # -*- coding: utf-8 -*-
 import cv2
 import numpy as np
-from yolo.detect     import Yolo_detect_wuzi
-from yolo.utils.plots import plot_one_box
 import time
 import os
-import cv2
 import io
 import requests
-from flask import request
-from log.MyTextLog import serverLogger
 import json
-from flask import Flask
-import time
 import base64
 import argparse
 import shutil
 
-# 配置GPU
-os.environ["CUDA_VISIBLE_DEVICES"] = '0'
+# 配置GPU/CPU
+# 设置为空字符串以使用CPU（如果你的显卡显存不足）
+# os.environ["CUDA_VISIBLE_DEVICES"] = '0'
+os.environ["CUDA_VISIBLE_DEVICES"] = ''
 os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
 
 #创建文件路径
@@ -27,6 +22,25 @@ basedir = os.path.abspath(os.path.dirname(__file__))
 json_path=os.path.join(basedir,"result_json")
 wuzi_path=os.path.join(basedir,"result_wuzi")
 no_wuzi_path=os.path.join(basedir,"result_no_wuzi")
+log_path=os.path.join(basedir,"log")
+
+# 创建日志目录(如果不存在)
+if not os.path.exists(log_path):
+    os.mkdir(log_path)
+
+# 清空并重新创建结果目录
+for path in [json_path,wuzi_path,no_wuzi_path]:
+    if os.path.exists(path):
+        shutil.rmtree(path)
+    os.mkdir(path)
+
+# 在创建目录后再导入日志模块
+from log.MyTextLog import serverLogger
+from yolo.detect     import Yolo_detect_wuzi
+from yolo.utils.plots import plot_one_box
+from flask import request, Flask
+
+# 清空并重新创建结果目录
 for path in [json_path,wuzi_path,no_wuzi_path]:
     if os.path.exists(path):
         shutil.rmtree(path)
@@ -44,9 +58,26 @@ parser.add_argument('--augment', default=True, action='store_true', help='augmen
 opt = parser.parse_args()
 
 #yolo初始化
-detect =Yolo_detect_wuzi(opt.weights,imgsz=opt.imgsz)
+# 使用CPU模式（如果显卡显存不足）
+detect = Yolo_detect_wuzi(opt.weights, device='cpu', imgsz=opt.imgsz)
 log = serverLogger
-app = Flask(__name__)
+app = Flask(__name__, template_folder='templates', static_folder='static')
+
+# 启用 CORS
+from flask_cors import CORS
+CORS(app)
+
+@app.route('/')
+def index():
+    """Web界面首页 - 简单版"""
+    from flask import render_template
+    return render_template('index.html')
+
+@app.route('/dashboard')
+def dashboard():
+    """专业版仪表板"""
+    from flask import render_template
+    return render_template('dashboard.html')
 
 def cv_imread(image_path):
     cv_img = cv2.imdecode(np.fromfile(image_path, dtype=np.uint8), -1)
@@ -56,22 +87,25 @@ def cv_imread(image_path):
 def Detect_wuzi():
     timestr = time.strftime('%F-%T', time.localtime()).replace(':', '-')
     try:
-        img_str = request.form.get('wuzi')
-        log.logger.warning(img_str);
-        # log.logger.warning("****");
-        # log.logger.warning(img_str.replace(' ', '+'));
-        if img_str is None  :
-            log.logger.error(">>>>>>>>>>>>>>>>>>img base64为空")
-            return json.dumps({'status': "003", "message": "base64为空", "data":None})
+        # 检查是否有文件上传
+        if 'wuzi' not in request.files:
+            log.logger.error(">>>>>>>>>>>>>>>>>>没有上传文件")
+            return json.dumps({'status': "003", "message": "没有上传文件", "data":None})
 
-        f= open(r'%s' % img_str, 'rb');
-        encode = base64.b64encode(f.read());
-        # log.logger.warning("****");
-        # log.logger.warning(encode);
-        img_byte = base64.b64decode(encode);
+        file = request.files['wuzi']
+        if file.filename == '':
+            log.logger.error(">>>>>>>>>>>>>>>>>>文件名为空")
+            return json.dumps({'status': "003", "message": "文件名为空", "data":None})
 
-        image = np.frombuffer(img_byte, np.uint8)
-        image = cv2.imdecode(image, cv2.IMREAD_COLOR)
+        # 读取文件内容
+        import io
+        file_bytes = file.read()
+        nparr = np.frombuffer(file_bytes, np.uint8)
+        image = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+
+        if image is None:
+            log.logger.error(">>>>>>>>>>>>>>>>>>图片解码失败")
+            return json.dumps({'status': "003", "message": "图片解码失败", "data":None})
         # conf_thres = opt.conf,  # confidence threshold
         # iou_thres = opt.iou,  # NMS IOU threshold
         # max_det = opt.max,  # maximum detections per image
@@ -108,6 +142,9 @@ def Detect_wuzi():
             tmp_path = os.path.join(json_path, timestr + ".json")
             data={}
             ##########################   暂时为空
+            # 将原始图片转换为base64编码
+            _, buffer = cv2.imencode('.png', image)
+            img_str = base64.b64encode(buffer).decode('utf-8')
             data["imagePath"]=img_str
             one_wuzi_save_path=os.path.join(wuzi_path, timestr + ".png")
             data["markImagePath"]=one_wuzi_save_path

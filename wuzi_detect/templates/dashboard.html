@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>污渍检测系统 - 专业版</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 头部 -->
+        <div class="header">
+            <h1>🔍 污渍检测系统</h1>
+            <p>基于YOLOv5深度学习模型的智能图像检测平台</p>
+        </div>
+
+        <!-- 统计信息 -->
+        <div class="stats-section">
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="totalCount">0</div>
+                    <div class="stat-label">总检测次数</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="stainCount">0</div>
+                    <div class="stat-label">发现污渍</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="cleanCount">0</div>
+                    <div class="stat-label">图片干净</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="avgTime">0s</div>
+                    <div class="stat-label">平均耗时</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content">
+            <!-- 上传区域 -->
+            <div class="upload-section">
+                <h2 style="margin-bottom: 20px;">📁 上传图片</h2>
+
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-icon">📷</div>
+                    <div class="upload-text">
+                        点击或拖拽图片到此处<br>
+                        <small style="color: #999;">支持 JPG、PNG 格式</small>
+                    </div>
+                </div>
+                <input type="file" id="fileInput" accept="image/jpeg,image/png" style="display: none;">
+
+                <button class="btn" id="detectBtn" disabled>
+                    🚀 开始检测
+                </button>
+            </div>
+
+            <!-- 结果区域 -->
+            <div class="result-section">
+                <h2 style="margin-bottom: 20px;">📊 检测结果</h2>
+
+                <div class="loading" id="loading">
+                    <div class="loading-spinner"></div>
+                    <p>正在检测中，请稍候...</p>
+                </div>
+
+                <div id="resultContent">
+                    <div style="text-align: center; padding: 60px 20px; color: #999;">
+                        <div style="font-size: 64px; margin-bottom: 20px;">📭</div>
+                        <p>请上传图片开始检测</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 历史记录 -->
+        <div class="history-section">
+            <h2 style="margin-bottom: 20px;">📜 检测历史</h2>
+            <div id="historyList">
+                <div style="text-align: center; padding: 40px; color: #999;">
+                    暂无检测记录
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 统计数据
+        let stats = {
+            total: 0,
+            stain: 0,
+            clean: 0,
+            times: []
+        };
+
+        // 历史记录
+        let history = [];
+
+        // DOM元素
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('fileInput');
+        const detectBtn = document.getElementById('detectBtn');
+        const resultContent = document.getElementById('resultContent');
+        const loading = document.getElementById('loading');
+        const historyList = document.getElementById('historyList');
+
+        let selectedFile = null;
+
+        // 上传事件
+        uploadArea.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.style.background = '#f8f9ff';
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.style.background = '';
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.style.background = '';
+            handleFile(e.dataTransfer.files[0]);
+        });
+
+        function handleFile(file) {
+            if (file && (file.type === 'image/jpeg' || file.type === 'image/png')) {
+                selectedFile = file;
+                uploadArea.innerHTML = `
+                    <div class="upload-icon">✅</div>
+                    <div class="upload-text">${file.name}</div>
+                `;
+                detectBtn.disabled = false;
+            } else {
+                alert('请选择 JPG 或 PNG 格式的图片');
+            }
+        }
+
+        // 检测按钮
+        detectBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            const startTime = Date.now();
+            detectBtn.disabled = true;
+            loading.style.display = 'block';
+            resultContent.style.display = 'none';
+
+            const formData = new FormData();
+            formData.append('wuzi', selectedFile);
+
+            try {
+                const response = await fetch('http://localhost:8888/Detect_wuzi', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const result = await response.json();
+                const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
+
+                displayResult(result, elapsed);
+                updateStats(result, elapsed);
+                addToHistory(result, elapsed);
+
+            } catch (error) {
+                displayError(error.message);
+            } finally {
+                detectBtn.disabled = false;
+                loading.style.display = 'none';
+                resultContent.style.display = 'block';
+            }
+        });
+
+        function displayResult(result, elapsed) {
+            if (result.status === '001') {
+                const wuzi = result.data.wuzi;
+                resultContent.innerHTML = `
+                    <div class="result-card success">
+                        <div class="result-title">✅ 检测到污渍</div>
+                        <div class="result-info">
+                            <div class="info-item">
+                                <div class="info-label">污渍数量</div>
+                                <div class="info-value">${wuzi.length}</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">检测耗时</div>
+                                <div class="info-value">${elapsed}s</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">原始图片</div>
+                                <div class="info-value" style="font-size: 12px;">${result.data.imagePath.split('\\').pop()}</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">标注图片</div>
+                                <div class="info-value" style="font-size: 12px;">${result.data.markImagePath.split('\\').pop()}</div>
+                            </div>
+                        </div>
+                        ${wuzi.length > 0 ? `
+                            <div class="stain-list">
+                                <h4 style="margin-bottom: 15px;">污渍详情：</h4>
+                                ${wuzi.map((w, i) => `
+                                    <div class="stain-item">
+                                        <strong>污渍 ${i + 1}</strong><br>
+                                        位置: [${w.position.join(', ')}]<br>
+                                        置信度: ${(w.similarity * 100).toFixed(2)}%
+                                    </div>
+                                `).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                `;
+            } else if (result.status === '002') {
+                resultContent.innerHTML = `
+                    <div class="result-card warning">
+                        <div class="result-title">✓ 未检测到污渍</div>
+                        <div class="result-info">
+                            <div class="info-item">
+                                <div class="info-label">检测结果</div>
+                                <div class="info-value">图片干净</div>
+                            </div>
+                            <div class="info-item">
+                                <div class="info-label">检测耗时</div>
+                                <div class="info-value">${elapsed}s</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                resultContent.innerHTML = `
+                    <div class="result-card error">
+                        <div class="result-title">❌ 检测失败</div>
+                        <div class="result-info">
+                            <div class="info-item">
+                                <div class="info-label">错误信息</div>
+                                <div class="info-value">${result.message}</div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+        }
+
+        function displayError(message) {
+            resultContent.innerHTML = `
+                <div class="result-card error">
+                    <div class="result-title">❌ 请求失败</div>
+                    <div class="result-info">
+                        <div class="info-item">
+                            <div class="info-label">错误</div>
+                            <div class="info-value">${message}</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function updateStats(result, elapsed) {
+            stats.total++;
+            stats.times.push(parseFloat(elapsed));
+
+            if (result.status === '001') {
+                stats.stain++;
+            } else if (result.status === '002') {
+                stats.clean++;
+            }
+
+            document.getElementById('totalCount').textContent = stats.total;
+            document.getElementById('stainCount').textContent = stats.stain;
+            document.getElementById('cleanCount').textContent = stats.clean;
+
+            const avgTime = (stats.times.reduce((a, b) => a + b, 0) / stats.times.length).toFixed(1);
+            document.getElementById('avgTime').textContent = avgTime + 's';
+        }
+
+        function addToHistory(result, elapsed) {
+            const time = new Date().toLocaleTimeString();
+            let status, statusClass;
+
+            if (result.status === '001') {
+                status = `发现 ${result.data.wuzi.length} 处污渍`;
+                statusClass = 'success';
+            } else if (result.status === '002') {
+                status = '图片干净';
+                statusClass = 'warning';
+            } else {
+                status = '检测失败';
+                statusClass = 'error';
+            }
+
+            history.unshift({ time, status, statusClass, elapsed });
+
+            if (history.length > 10) history.pop();
+
+            updateHistoryDisplay();
+        }
+
+        function updateHistoryDisplay() {
+            if (history.length === 0) {
+                historyList.innerHTML = '<div style="text-align: center; padding: 40px; color: #999;">暂无检测记录</div>';
+                return;
+            }
+
+            historyList.innerHTML = history.map(item => `
+                <div class="history-item">
+                    <div>
+                        <strong>${item.time}</strong>
+                        <span style="margin-left: 10px; color: ${item.statusClass === 'success' ? '#28a745' : item.statusClass === 'warning' ? '#ffc107' : '#dc3545'}">
+                            ${item.status}
+                        </span>
+                    </div>
+                    <div style="color: #999; font-size: 14px;">
+                        耗时: ${item.elapsed}s
+                    </div>
+                </div>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
